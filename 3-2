@@ -1,0 +1,16 @@
+gcloud config set compute/zone ZONE
+
+gcloud storage cp -r gs://spls/gsp053/kubernetes .
+cd kubernetes
+
+gcloud container clusters create bootcamp \
+  --machine-type e2-small \
+  --num-nodes 3 \
+  --scopes "https://www.googleapis.com/auth/projecthosting,storage-rw"
+
+kubectl create -f deployments/fortune-app-blue.yaml
+kubectl create -f services/fortune-app.yaml
+
+kubectl create -f deployments/fortune-app-canary.yaml
+kubectl create -f deployments/fortune-app-green.yaml
+kubectl apply -f services/fortune-app-green-service.yaml
