@@ -1,9 +1,8 @@
-# 1. EXPORT ENVIRONMENT VARIABLES
 
-export BUCKET="your bucket"
-export VPC="your vpc"
-export INSTANCE="your instance"
-export ZONE="your zone"
+export BUCKET=""
+export VPC=""
+export INSTANCE=""
+export ZONE=""
 
 export REGION=${ZONE%-*}
 export PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
@@ -11,10 +10,7 @@ export PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
 gcloud config set compute/zone $ZONE
 gcloud config set compute/region $REGION
 
-echo "Project: $PROJECT_ID | Bucket: $BUCKET | VPC: $VPC | Instance: $INSTANCE | Zone: $ZONE | Region: $REGION"
 
-
-# 2. INSTALL TERRAFORM
 
 cat <<'EOF' > ~/.customize_environment
 wget -O - https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
@@ -24,28 +20,20 @@ EOF
 
 bash ~/.customize_environment
 
-terraform --version
+
 
 export ID1=$(gcloud compute instances list --filter="name=tf-instance-1" --format="value(id)")
 export ID2=$(gcloud compute instances list --filter="name=tf-instance-2" --format="value(id)")
 
-echo "ID1: $ID1 | ID2: $ID2"
 
-
-# 3. TASK 1 - CREATE DIRECTORIES AND FILES
 
 cd ~
 
 mkdir -p modules/instances modules/storage
 
 touch main.tf variables.tf
-
 touch modules/instances/instances.tf modules/instances/outputs.tf modules/instances/variables.tf
-
 touch modules/storage/storage.tf modules/storage/outputs.tf modules/storage/variables.tf
-
-
-# ROOT variables.tf
 
 cat > variables.tf <<EOF
 variable "region" {
@@ -63,9 +51,6 @@ EOF
 
 cp variables.tf modules/instances/variables.tf
 cp variables.tf modules/storage/variables.tf
-
-
-# ROOT main.tf
 
 cat > main.tf <<EOF
 terraform {
@@ -89,9 +74,6 @@ module "instances" {
 EOF
 
 terraform init
-
-
-# 4. TASK 2 - IMPORT EXISTING INFRASTRUCTURE
 
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
@@ -138,15 +120,10 @@ resource "google_compute_instance" "tf-instance-2" {
 EOF
 
 terraform import module.instances.google_compute_instance.tf-instance-1 $ID1
-
 terraform import module.instances.google_compute_instance.tf-instance-2 $ID2
 
 terraform plan
-
 terraform apply -auto-approve
-
-
-# 5. TASK 3 - CONFIGURE REMOTE BACKEND
 
 cat > modules/storage/storage.tf <<EOF
 resource "google_storage_bucket" "storage-bucket" {
@@ -183,11 +160,7 @@ module "storage" {
 EOF
 
 terraform init
-
 terraform apply -auto-approve
-
-
-# CONFIGURE GCS BACKEND
 
 cat > main.tf <<EOF
 terraform {
@@ -220,9 +193,6 @@ module "storage" {
 EOF
 
 terraform init -migrate-state -force-copy
-
-
-# 6. TASK 4 - MODIFY MACHINE TYPES AND ADD THIRD INSTANCE
 
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
@@ -292,9 +262,6 @@ EOF
 terraform init
 terraform apply -auto-approve
 
-
-# 7. TASK 5 - DESTROY THIRD INSTANCE
-
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
   name         = "tf-instance-1"
@@ -342,9 +309,6 @@ EOF
 terraform init
 terraform apply -auto-approve
 
-
-# 8. TASK 6 - CREATE VPC MODULE
-
 cat >> main.tf <<EOF
 
 module "vpc" {
@@ -372,9 +336,6 @@ EOF
 
 terraform init
 terraform apply -auto-approve
-
-
-# CONNECT INSTANCES TO VPC SUBNETS
 
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
@@ -425,14 +386,11 @@ EOF
 terraform init
 terraform apply -auto-approve
 
-
-# 9. TASK 7 - CONFIGURE FIREWALL
-
 cat >> main.tf <<EOF
 
 resource "google_compute_firewall" "tf-firewall" {
   name    = "tf-firewall"
-  network = "projects/$PROJECT_ID/global/networks/$VPC"
+  network = "projects/PROJECTID/global/networks/VPC"
 
   allow {
     protocol = "tcp"
@@ -447,8 +405,5 @@ EOF
 
 terraform init
 terraform apply -auto-approve
-
-
-# VERIFY TERRAFORM RESOURCES
 
 terraform state list
