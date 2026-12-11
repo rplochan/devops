@@ -1,7 +1,9 @@
-export BUCKET=""
-export VPC=""
-export INSTANCE=""
-export ZONE=""
+# 1. EXPORT ENVIRONMENT VARIABLES
+
+export BUCKET="your bucket"
+export VPC="your vpc"
+export INSTANCE="your instance"
+export ZONE="your zone"
 
 export REGION=${ZONE%-*}
 export PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
@@ -9,22 +11,41 @@ export PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
 gcloud config set compute/zone $ZONE
 gcloud config set compute/region $REGION
 
+echo "Project: $PROJECT_ID | Bucket: $BUCKET | VPC: $VPC | Instance: $INSTANCE | Zone: $ZONE | Region: $REGION"
+
+
+# 2. INSTALL TERRAFORM
+
 cat <<'EOF' > ~/.customize_environment
 wget -O - https://apt.releases.hashicorp.com/gpg | sudo gpg --dearmor -o /usr/share/keyrings/hashicorp-archive-keyring.gpg
 echo "deb [arch=$(dpkg --print-architecture) signed-by=/usr/share/keyrings/hashicorp-archive-keyring.gpg] https://apt.releases.hashicorp.com $(grep -oP '(?<=UBUNTU_CODENAME=).*' /etc/os-release || lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/hashicorp.list
 sudo apt update && sudo apt install -y terraform
 EOF
+
 bash ~/.customize_environment
+
+terraform --version
 
 export ID1=$(gcloud compute instances list --filter="name=tf-instance-1" --format="value(id)")
 export ID2=$(gcloud compute instances list --filter="name=tf-instance-2" --format="value(id)")
+
 echo "ID1: $ID1 | ID2: $ID2"
 
+
+# 3. TASK 1 - CREATE DIRECTORIES AND FILES
+
 cd ~
+
 mkdir -p modules/instances modules/storage
+
 touch main.tf variables.tf
+
 touch modules/instances/instances.tf modules/instances/outputs.tf modules/instances/variables.tf
+
 touch modules/storage/storage.tf modules/storage/outputs.tf modules/storage/variables.tf
+
+
+# ROOT variables.tf
 
 cat > variables.tf <<EOF
 variable "region" {
@@ -42,6 +63,9 @@ EOF
 
 cp variables.tf modules/instances/variables.tf
 cp variables.tf modules/storage/variables.tf
+
+
+# ROOT main.tf
 
 cat > main.tf <<EOF
 terraform {
@@ -66,6 +90,9 @@ EOF
 
 terraform init
 
+
+# 4. TASK 2 - IMPORT EXISTING INFRASTRUCTURE
+
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
   name         = "tf-instance-1"
@@ -84,7 +111,7 @@ resource "google_compute_instance" "tf-instance-1" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 
@@ -105,16 +132,21 @@ resource "google_compute_instance" "tf-instance-2" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 EOF
 
 terraform import module.instances.google_compute_instance.tf-instance-1 $ID1
+
 terraform import module.instances.google_compute_instance.tf-instance-2 $ID2
 
 terraform plan
+
 terraform apply -auto-approve
+
+
+# 5. TASK 3 - CONFIGURE REMOTE BACKEND
 
 cat > modules/storage/storage.tf <<EOF
 resource "google_storage_bucket" "storage-bucket" {
@@ -122,21 +154,40 @@ resource "google_storage_bucket" "storage-bucket" {
   location                    = "US"
   force_destroy               = true
   uniform_bucket_level_access = true
+}
+EOF
+
+cat > main.tf <<EOF
+terraform {
+  required_providers {
+    google = {
+      source  = "hashicorp/google"
+      version = "~> 6.0"
+    }
+  }
+}
+
+provider "google" {
+  project = var.project_id
+  region  = var.region
+  zone    = var.zone
+}
+
+module "instances" {
+  source = "./modules/instances"
+}
+
+module "storage" {
+  source = "./modules/storage"
 }
 EOF
 
 terraform init
+
 terraform apply -auto-approve
 
-cat > modules/storage/storage.tf <<EOF
-resource "google_storage_bucket" "storage-bucket" {
-  name                        = "$BUCKET"
-  location                    = "US"
-  force_destroy               = true
-  uniform_bucket_level_access = true
-}
-EOF
 
+# CONFIGURE GCS BACKEND
 
 cat > main.tf <<EOF
 terraform {
@@ -144,6 +195,7 @@ terraform {
     bucket = "$BUCKET"
     prefix = "terraform/state"
   }
+
   required_providers {
     google = {
       source  = "hashicorp/google"
@@ -169,6 +221,9 @@ EOF
 
 terraform init -migrate-state -force-copy
 
+
+# 6. TASK 4 - MODIFY MACHINE TYPES AND ADD THIRD INSTANCE
+
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
   name         = "tf-instance-1"
@@ -187,7 +242,7 @@ resource "google_compute_instance" "tf-instance-1" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 
@@ -208,7 +263,7 @@ resource "google_compute_instance" "tf-instance-2" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 
@@ -229,13 +284,16 @@ resource "google_compute_instance" "$INSTANCE" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 EOF
 
 terraform init
 terraform apply -auto-approve
+
+
+# 7. TASK 5 - DESTROY THIRD INSTANCE
 
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
@@ -255,7 +313,7 @@ resource "google_compute_instance" "tf-instance-1" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 
@@ -276,13 +334,16 @@ resource "google_compute_instance" "tf-instance-2" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 EOF
 
 terraform init
 terraform apply -auto-approve
+
+
+# 8. TASK 6 - CREATE VPC MODULE
 
 cat >> main.tf <<EOF
 
@@ -312,6 +373,9 @@ EOF
 terraform init
 terraform apply -auto-approve
 
+
+# CONNECT INSTANCES TO VPC SUBNETS
+
 cat > modules/instances/instances.tf <<EOF
 resource "google_compute_instance" "tf-instance-1" {
   name         = "tf-instance-1"
@@ -331,7 +395,7 @@ resource "google_compute_instance" "tf-instance-1" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 
@@ -353,13 +417,16 @@ resource "google_compute_instance" "tf-instance-2" {
 
   metadata_startup_script = <<-EOT
         #!/bin/bash
-    EOT
+  EOT
   allow_stopping_for_update = true
 }
 EOF
 
 terraform init
 terraform apply -auto-approve
+
+
+# 9. TASK 7 - CONFIGURE FIREWALL
 
 cat >> main.tf <<EOF
 
@@ -377,5 +444,11 @@ resource "google_compute_firewall" "tf-firewall" {
   depends_on = [module.vpc]
 }
 EOF
+
+terraform init
+terraform apply -auto-approve
+
+
+# VERIFY TERRAFORM RESOURCES
 
 terraform state list
