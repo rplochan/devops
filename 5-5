@@ -3,6 +3,7 @@ export BUCKET=""
 export VPC=""
 export INSTANCE=""
 export ZONE=""
+export PROJECT_ID=$(gcloud config get-value project)
 
 export REGION=${ZONE%-*}
 export PROJECT_ID=$(gcloud config get-value project 2>/dev/null)
@@ -390,7 +391,7 @@ cat >> main.tf <<EOF
 
 resource "google_compute_firewall" "tf-firewall" {
   name    = "tf-firewall"
-  network = "projects/PROJECTID/global/networks/VPC"
+  network = "projects/${var.project_id}/global/networks/tf-vpc-950660"
 
   allow {
     protocol = "tcp"
@@ -401,7 +402,6 @@ resource "google_compute_firewall" "tf-firewall" {
 
   depends_on = [module.vpc]
 }
-EOF
 
 terraform init
 terraform apply -auto-approve
