@@ -128,6 +128,16 @@ EOF
 terraform init
 terraform apply -auto-approve
 
+cat > modules/storage/storage.tf <<EOF
+resource "google_storage_bucket" "storage-bucket" {
+  name                        = "$BUCKET"
+  location                    = "US"
+  force_destroy               = true
+  uniform_bucket_level_access = true
+}
+EOF
+
+
 cat > main.tf <<EOF
 terraform {
   backend "gcs" {
